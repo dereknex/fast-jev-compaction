@@ -12,6 +12,7 @@ import { compact, reductionRatio, resolveOptions } from '../src/compact.js';
 import {
   buildJevRequest,
   DEFAULT_MODEL,
+  inferBackend,
   missingKeyMessage,
   parseJevResponse,
   resolveEndpoint,
@@ -325,6 +326,9 @@ async function getAccountId(
   config: HookConfig,
 ): Promise<string | undefined> {
   if (config.accountId) return config.accountId;
+  // The variable is often set for unrelated Cloudflare tooling; picking it up for
+  // another backend would reject the config, or flip an unset one to cloudflare.
+  if (inferBackend(config) !== 'cloudflare') return undefined;
   return (
     (await $.env.get('CLOUDFLARE_ACCOUNT_ID')) ??
     (await readSetting($, 'CLOUDFLARE_ACCOUNT_ID'))
@@ -350,8 +354,9 @@ export const register: Register = (on: On, options: PluginOptions) => {
 
   on('session.compact', async ($, event, next) => {
     try {
-      const apiKey = await getApiKey($, configured);
+      // The account comes first: resolving the key chain needs a complete endpoint.
       const accountId = await getAccountId($, configured);
+      const apiKey = await getApiKey($, { ...configured, accountId });
       const config = { ...configured, apiKey, accountId };
       const { result, messages } = await compactSession(event.messages, config, async (url, init) => {
         const response = await $.http.fetch(url, init);
