@@ -1,5 +1,11 @@
 # @dereknex/jev-compaction
 
+## 0.6.1
+
+### Patch Changes
+
+- [#6](https://github.com/dereknex/fast-jev-compaction/pull/6) [`0f962b1`](https://github.com/dereknex/fast-jev-compaction/commit/0f962b1e5c656de048c62c4c5aca43e6a549cb31) Thanks [@dereknex](https://github.com/dereknex)! - Claude Code hook: only read `CLOUDFLARE_ACCOUNT_ID` when the backend is `cloudflare`. A TypeSafe setup with that variable in the environment no longer falls back to the built-in summary, and a Cloudflare setup can now take both account ID and token from the environment.
+
 ## 0.6.0
 
 ### Minor Changes
