@@ -6,6 +6,7 @@ import {
   decisionLog,
   decisionLogLines,
   jevAsker,
+  register,
   resolveHookConfig,
   summarize,
   toSessionMessages,
@@ -16,6 +17,7 @@ import {
   CLOUDFLARE_CLEF_FLASH_CONTEXT_WINDOW,
   decideCall,
   estimateTokens,
+  SYSTEM_ONE_URL,
   type Message,
 } from '../src/index.js';
 
@@ -279,6 +281,52 @@ describe('compactSession', () => {
     for (const body of bodies) {
       expect(estimateTokens(body)).toBeLessThanOrEqual(CLOUDFLARE_CLEF_FLASH_CONTEXT_WINDOW);
     }
+  });
+
+  it.each([
+    {
+      name: 'ignores CLOUDFLARE_ACCOUNT_ID on the typesafe backend',
+      options: { backend: 'typesafe', model: 'jev', baseUrl: 'https://jev.example.com' },
+      env: { TYPESAFE_API_KEY: 'k', CLOUDFLARE_ACCOUNT_ID: 'env-acc' },
+      url: 'https://jev.example.com',
+    },
+    {
+      name: 'does not switch an unset backend to cloudflare because of CLOUDFLARE_ACCOUNT_ID',
+      options: {},
+      env: { TYPESAFE_API_KEY: 'k', CLOUDFLARE_ACCOUNT_ID: 'env-acc' },
+      url: SYSTEM_ONE_URL,
+    },
+    {
+      name: 'takes the account and token from the environment on the cloudflare backend',
+      options: { backend: 'cloudflare', model: 'clef' },
+      env: { CLOUDFLARE_API_TOKEN: 'k', CLOUDFLARE_ACCOUNT_ID: 'env-acc' },
+      url: 'https://api.cloudflare.com/client/v4/accounts/env-acc/ai/run/@cf/cloudflare/clef',
+    },
+  ])('session.compact $name', async ({ options, env, url }) => {
+    const handlers = new Map<string, (...args: any[]) => Promise<unknown>>();
+    register(
+      ((event: string, handler: (...args: any[]) => Promise<unknown>) => handlers.set(event, handler)) as any,
+      { preserveRecentMessages: 1, ...options } as any,
+    );
+    const urls: string[] = [];
+    const logs: string[] = [];
+    const respond = jevFetch(() => 0.1);
+    await handlers.get('session.compact')!(
+      {
+        env: { get: async (name: string) => (env as Record<string, string | undefined>)[name] },
+        settings: { read: async () => ({}) },
+        http: {
+          fetch: (requested: string, init?: { body?: string }) => {
+            urls.push(requested);
+            return respond(requested, init);
+          },
+        },
+        ui: { log: (text: string) => logs.push(text), toast: () => {} },
+      },
+      { messages: transcript() },
+      async () => ({}),
+    );
+    expect(urls, logs.join('\n')).toContain(url);
   });
 
   it('ships the plugin at the version of the core sources it bundles', () => {
